@@ -3,7 +3,6 @@
 import { renderTopLanguages } from "../src/cards/top-languages.js";
 import { guardAccess } from "../src/common/access.js";
 import {
-  CACHE_TTL,
   resolveCacheSeconds,
   setCacheHeaders,
   setErrorCacheHeaders,
@@ -43,6 +42,7 @@ export default async (req, res) => {
     hide_progress,
     stats_format,
   } = req.query;
+
   res.setHeader("Content-Type", "image/svg+xml");
 
   const access = guardAccess({
@@ -61,6 +61,7 @@ export default async (req, res) => {
     return access.result;
   }
 
+  // Locale validation
   if (locale && !isLocaleAvailable(locale)) {
     return res.send(
       renderError({
@@ -77,6 +78,7 @@ export default async (req, res) => {
     );
   }
 
+  // Layout validation
   if (
     layout !== undefined &&
     (typeof layout !== "string" ||
@@ -97,6 +99,7 @@ export default async (req, res) => {
     );
   }
 
+  // Stats format validation
   if (
     stats_format !== undefined &&
     (typeof stats_format !== "string" ||
@@ -118,21 +121,26 @@ export default async (req, res) => {
   }
 
   try {
+    // Fetch language stats
     const topLangs = await fetchTopLanguages(
       username,
       parseArray(exclude_repo),
       size_weight,
       count_weight,
     );
+
+    // 🔧 Force smaller cache duration (1000 sec = ~16 min)
     const cacheSeconds = resolveCacheSeconds({
-      requested: parseInt(cache_seconds, 10),
-      def: CACHE_TTL.TOP_LANGS_CARD.DEFAULT,
-      min: CACHE_TTL.TOP_LANGS_CARD.MIN,
-      max: CACHE_TTL.TOP_LANGS_CARD.MAX,
+      requested: parseInt(cache_seconds, 10) || 1000,
+      def: 1000,
+      min: 1000,
+      max: 1000,
     });
 
+    // Set cache header
     setCacheHeaders(res, cacheSeconds);
 
+    // Render top languages card
     return res.send(
       renderTopLanguages(topLangs, {
         custom_title,
@@ -172,6 +180,8 @@ export default async (req, res) => {
         }),
       );
     }
+
+    // Unknown error fallback
     return res.send(
       renderError({
         message: "An unknown error occurred",
